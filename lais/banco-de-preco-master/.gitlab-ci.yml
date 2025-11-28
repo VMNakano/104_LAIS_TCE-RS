@@ -1,0 +1,90 @@
+include:
+  - project: 'sesis/gitlab-ci-templates'
+    file: '/commons.gitlab-ci.yml'
+
+stages:
+ - build
+ - publish
+ - deploy
+
+variables:
+  DOCKER_DRIVER: overlay2
+
+build-web:
+  image: scm.tce.rs.gov.br/node:12.13-stretch
+  cache:
+    paths:
+      - node_modules
+  stage: build
+  tags: ["docker"]
+  script:
+    - cd web
+    - sed -i "s|http://localhost:5000|/api/banco-de-preco|g" src/services/http.js
+    - npm install
+    - npm run build
+  artifacts:
+    paths:
+    - web/dist
+  only:
+    - branches
+
+publish-web:
+  extends: .publish
+  variables:
+    REGISTRY_IMAGE_NAME: scm.tce.rs.gov.br:5000/banco-de-preco-web
+    PROXY_IMAGE_NAME: scm.tce.rs.gov.br/banco-de-preco-web
+    DIR: web
+    DOCKERFILE: web.Dockerfile
+
+publish-processing:
+  extends: .publish
+  variables:
+    REGISTRY_IMAGE_NAME: scm.tce.rs.gov.br:5000/banco-de-preco-processing
+    PROXY_IMAGE_NAME: scm.tce.rs.gov.br/banco-de-preco-processing
+    DIR: processing
+    DOCKERFILE: processing.Dockerfile
+
+.publish:
+  image: scm.tce.rs.gov.br/docker:stable
+  stage: publish
+  tags: ["docker"]
+  script:
+   - cd ${DIR}
+   - docker login -u $REGISTRY_USER -p $REGISTRY_PASSWORD $REGISTRY
+   - docker pull $PROXY_IMAGE_NAME:latest || true
+   - >
+     docker build
+     --file ${DOCKERFILE}
+     --network tcers-docker-net
+     --pull
+     --cache-from $PROXY_IMAGE_NAME:latest
+     --tag $REGISTRY_IMAGE_NAME:$CI_COMMIT_SHORT_SHA
+     --tag $REGISTRY_IMAGE_NAME:latest
+     .
+   - docker push $REGISTRY_IMAGE_NAME:$CI_COMMIT_SHORT_SHA
+   - docker push $REGISTRY_IMAGE_NAME:latest
+  only:
+    - master
+
+.deploy-script:
+  script:
+    - sed -i "s|{{USUARIO}}|${USUARIO}|g" docker/banco-de-preco.env
+    - sed -i "s|{{SENHA}}|${SENHA}|g" docker/banco-de-preco.env
+    - > 
+      VERSION=${CI_COMMIT_SHORT_SHA}
+      docker stack deploy -c docker/docker-stack.yml banco-de-preco
+
+deploy-desenvolvimento:
+  extends: 
+    - .deploy-desenvolvimento
+    - .deploy-script
+
+deploy-homologacao:
+  extends: 
+    - .deploy-homologacao
+    - .deploy-script
+
+deploy-producao:
+  extends: 
+    - .deploy-producao
+    - .deploy-script

@@ -1,0 +1,61 @@
+version: "3.5"
+
+services:
+  research:
+    build:
+        context: research
+        args:
+          JUPYTER_EXTERNAL_PORT: ${JUPYTER_EXTERNAL_PORT}
+    volumes:
+      - ./research:/mnt/code
+      - ./processing/src/python/banco_precos:/mnt/code/banco_precos
+      - ./processing/src/scripts:/mnt/code/scripts
+      - ./processing/src/api:/mnt/code/api
+      - ${DATA_VOLUME}:/mnt/data
+    environment:
+      TIMEZONE: America/Sao_Paulo
+      SPARK_PUBLIC_DNS: ${SPARK_PUBLIC_DNS}
+      SPARK_MASTER_PORT: ${SPARK_MASTER_PORT}
+      SPARK_WORKER_WEBUI_PORT: ${SPARK_WORKER_PORT}
+    ports:
+      - ${SPARK_WORKER_PORT}:8081
+      - ${SPARK_APPLICATION_PORT}:4040
+      - ${JUPYTER_EXTERNAL_PORT}:${JUPYTER_EXTERNAL_PORT}
+      - ${SPARK_MASTER_WEBUI_PORT}:8080
+      - ${SPARK_MASTER_PORT}:7077
+    image: tce-rs-research
+    container_name: tce-rs-research-${CONTAINER_TAG}
+
+  processing:
+    build: processing
+    command: "ipython3 /mnt/code/api/main.py"
+    env_file:
+      - .env
+    environment:
+      TIMEZONE: America/Sao_Paulo
+      SPARK_CONF_DIR: /conf
+      SPARK_PUBLIC_DNS: ${SPARK_PUBLIC_DNS}
+      SPARK_MASTER_PORT: ${SPARK_MASTER_PORT}
+      SPARK_WORKER_WEBUI_PORT: ${SPARK_WORKER_PORT}
+      SPARK_PUBLIC_DNS: ${SPARK_PUBLIC_DNS}
+    ports:
+      - 5000:5000
+      - ${SPARK_WORKER_PORT}:8081
+      - ${SPARK_APPLICATION_PORT}:4040
+      - ${SPARK_MASTER_WEBUI_PORT}:8080
+      - ${SPARK_MASTER_PORT}:7077
+    volumes:
+      - ./processing/src/python/banco_precos:/mnt/code/banco_precos
+      - ./processing/src/api:/mnt/code/api
+      - ./processing/src/scripts:/mnt/code/scripts
+      - ${DATA_VOLUME}:/mnt/data
+      - ./processing/conf/worker:/conf
+    image: tce-rs-processing
+    container_name: tce-rs-processing-${CONTAINER_TAG}
+
+  web:
+    build: web
+    volumes:
+      - ./web:/mnt/code/web
+    ports:
+      - 8092:80

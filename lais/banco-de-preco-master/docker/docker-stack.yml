@@ -1,0 +1,68 @@
+version: "3.6"
+
+services:
+  processing:
+    image: scm.tce.rs.gov.br/banco-de-preco-processing:${VERSION}
+    env_file:
+      - banco-de-preco.env
+    environment:
+      TIMEZONE: America/Sao_Paulo
+      SPARK_CONF_DIR: /conf
+    volumes:
+      - data:/mnt/data
+    deploy:
+      replicas: 8
+      placement:
+        constraints: [node.labels.data-science == true]
+      labels:
+        traefik.http.routers.banco-de-preco-processing.rule: PathPrefix(`/api/banco-de-preco`)
+        traefik.http.middlewares.banco-de-preco-processing-strip.stripprefix.prefixes: /api/banco-de-preco
+        traefik.http.routers.banco-de-preco-processing.middlewares: banco-de-preco-processing-strip@docker
+        traefik.http.services.banco-de-preco-processing.loadbalancer.server.port: 5000
+    networks:
+      - traefik
+    healthcheck:
+      test: "curl -XPOST --fail --silent localhost:5000/healthcheck | grep UP || exit 1"
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+
+  web:
+    image: scm.tce.rs.gov.br/banco-de-preco-web:${VERSION}
+    deploy:
+      placement:
+        constraints: [node.labels.data-science == true]
+      labels:
+        traefik.http.routers.banco-de-preco-web.rule: PathPrefix(`/app/banco-de-preco`)
+        traefik.http.middlewares.banco-de-preco-web-strip.stripprefix.prefixes: /app/banco-de-preco
+        traefik.http.routers.banco-de-preco-web.middlewares: banco-de-preco-web-strip@docker
+        traefik.http.services.banco-de-preco-web.loadbalancer.server.port: 80
+    networks:
+      - traefik
+
+  train:
+    image: scm.tce.rs.gov.br/banco-de-preco-processing:${VERSION}
+    command: ipython3 scripts/train.py
+    env_file:
+      - banco-de-preco.env
+    environment:
+      TIMEZONE: America/Sao_Paulo
+      SPARK_CONF_DIR: /conf
+    volumes:
+      - data:/mnt/data
+    deploy:
+      replicas: 0
+      placement:
+        constraints: [node.labels.data-science == true]
+    networks:
+      - traefik
+
+volumes:
+  data:
+    external: true
+    name: banco-de-preco-data
+
+networks:
+  traefik:
+    external: true

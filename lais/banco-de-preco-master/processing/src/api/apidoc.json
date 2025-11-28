@@ -1,0 +1,11 @@
+{
+  "name": "API Sobrepreços LICITACON",
+  "version": "1.0.0",
+  "description": "API para verificação de sobrepreço a partir da descrição de um produto",
+  "title": "TCE-RS API Sobrepreços LICITACON",
+  "url" : "http://localhost:5000",
+  "order": [
+    "/search",
+    "/random_search"
+  ]
+}
